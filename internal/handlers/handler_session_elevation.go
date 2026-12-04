@@ -18,6 +18,8 @@ import (
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/session"
+	"github.com/authelia/authelia/v4/internal/stepup"
+	"github.com/authelia/authelia/v4/internal/stepup/compat"
 	"github.com/authelia/authelia/v4/internal/templates"
 )
 
@@ -411,6 +413,23 @@ func UserSessionElevationPUT(ctx *middlewares.AutheliaCtx) {
 		ctx.SetJSONError(messageOperationFailed)
 
 		return
+	}
+
+	// Mirror the verified elevation into the sensitivity-driven step-up state
+	// machine, bound to the same session identifier and anchored to the same
+	// remote IP. The legacy Elevations.User record remains the source of truth
+	// for the existing RequireElevated middleware; this extends the per-operation
+	// strength/coverage model. Failures are non-fatal because the legacy
+	// elevation is already persisted.
+	if ctx.Providers.StepUp != nil {
+		now := ctx.GetClock().Now()
+		remoteIP := ctx.RemoteIP().String()
+
+		if _, bindErr := compat.BindUserSession(ctx.Providers.StepUp, userSession, ctx.Configuration.WebAuthn.EnablePasskey2FA, now, remoteIP); bindErr != nil {
+			ctx.GetLogger().WithError(bindErr).Warn("Error binding the validated elevation session to the step-up state machine")
+		} else if _, grantErr := ctx.Providers.StepUp.GrantUpgrade(userSession.PublicID, stepup.StrengthElevated, ctx.Configuration.IdentityValidation.ElevatedSession.ElevationLifespan, now); grantErr != nil {
+			ctx.GetLogger().WithError(grantErr).Warn("Error recording the validated elevation in the step-up state machine")
+		}
 	}
 
 	ctx.ReplyOK()

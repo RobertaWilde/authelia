@@ -25,6 +25,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/random"
 	"github.com/authelia/authelia/v4/internal/regulation"
+	"github.com/authelia/authelia/v4/internal/stepup"
 	"github.com/authelia/authelia/v4/internal/storage"
 	"github.com/authelia/authelia/v4/internal/templates"
 	"github.com/authelia/authelia/v4/internal/totp"
@@ -60,6 +61,12 @@ func NewProviders(config *schema.Configuration, caCertPool *x509.CertPool) (prov
 	}
 
 	providers.Authorizer = authorization.NewAuthorizer(config)
+	providers.StepUp = stepup.NewManager(stepup.Config{
+		Clock:           providers.Clock,
+		UpgradeTTL:      config.IdentityValidation.ElevatedSession.ElevationLifespan,
+		ChallengeTTL:    config.IdentityValidation.ElevatedSession.CodeLifespan,
+		DefaultRequired: stepup.StrengthOneFactor,
+	})
 	providers.ExternalIdentity = identity.NewProviders(config.AuthenticationBackend.ExternalIdentity, caCertPool)
 	providers.NTP = ntp.NewProvider(&config.NTP)
 	providers.PasswordPolicy = NewPasswordPolicyProvider(config.PasswordPolicy)

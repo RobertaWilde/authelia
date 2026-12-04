@@ -310,6 +310,8 @@ func handlerRouter(config *schema.Configuration, providers middlewares.Providers
 
 	r.DELETE("/api/user/session/elevation/{id}", middlewareAPI(middlewares.RequireCSRFToken(handlers.UserSessionElevateDELETE)))
 
+	r.GET("/api/user/session/step-up", middleware1FA(handlers.UserSessionStepUpGET))
+
 	if !config.TOTP.Disable {
 		middlewareRateLimitTOTP := newPortalAPIBridgeBuilder(config, providers).
 			WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.SecondFactorTOTP), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware(), middlewares.Require1FA).
