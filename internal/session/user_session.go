@@ -135,6 +135,10 @@ func (s *UserSession) setOneFactor(now time.Time, keepMeLoggedIn bool) {
 func (s *UserSession) SetOneFactorReauthenticate(now time.Time) {
 	s.FirstFactorAuthnTimestamp = now.Unix()
 	s.LastActivity = now.Unix()
+
+	// Clearing the expiry marks the absolute timeout as needing to be recalculated from the new authentication
+	// instant. Activity and ordinary saves never clear it, so they cannot extend the absolute timeout.
+	s.Expires = 0
 }
 
 // SetTwoFactorTOTP sets the relevant TOTP AMR's and sets the factor to 2FA.

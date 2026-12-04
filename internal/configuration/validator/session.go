@@ -68,7 +68,9 @@ func validateSession(config *schema.Configuration, validator *schema.StructValid
 				SameSite:          config.Session.SameSite,
 				Expiration:        config.Session.Expiration,
 				Inactivity:        config.Session.Inactivity,
+				Idle:              config.Session.Idle,
 				RememberMe:        config.Session.RememberMe,
+				Absolute:          config.Session.Absolute,
 				DisableRememberMe: config.Session.DisableRememberMe,
 
 				AnonymousExpiration: config.Session.AnonymousExpiration,
@@ -201,6 +203,14 @@ func validateSessionExpiration(i int, config *schema.Session) {
 
 	if config.Cookies[i].Inactivity <= 0 {
 		config.Cookies[i].Inactivity = config.Inactivity
+	}
+
+	if config.Cookies[i].Idle <= 0 {
+		config.Cookies[i].Idle = config.Idle
+	}
+
+	if config.Cookies[i].Absolute <= 0 {
+		config.Cookies[i].Absolute = config.Absolute
 	}
 
 	if config.Cookies[i].AnonymousExpiration <= 0 {

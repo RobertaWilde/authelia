@@ -37,6 +37,11 @@ func (p *EncapsulatedSession) GetSession() (userSession UserSession, err error) 
 	return *session, nil
 }
 
+// GetSessionTimeout returns the explainable idle and absolute timeout decision for the session of the request.
+func (p *EncapsulatedSession) GetSessionTimeout() (timeout SessionTimeout, err error) {
+	return p.base.GetTimeout(p.ctx)
+}
+
 // SaveSession save the user session.
 func (p *EncapsulatedSession) SaveSession(userSession *UserSession) (err error) {
 	return p.base.Save(p.ctx, userSession)
@@ -66,6 +71,10 @@ type Manager interface {
 	// GetSession returns the session of the bound request, which is an anonymous session when the request carries no
 	// session cookie or the cookie doesn't resolve to a persisted session.
 	GetSession() (userSession UserSession, err error)
+
+	// GetSessionTimeout returns the explainable idle and absolute timeout decision for the session of the bound
+	// request without recording activity.
+	GetSessionTimeout() (timeout SessionTimeout, err error)
 
 	// SaveSession persists the session of the bound request and delivers the session cookie to the user agent.
 	SaveSession(userSession *UserSession) (err error)
@@ -109,6 +118,11 @@ func (p *EncapsulatedAuthzSession) GetSession() (userSession UserSession, err er
 	}
 
 	return *session, nil
+}
+
+// GetSessionTimeout returns the explainable idle and absolute timeout decision for the session of the request.
+func (p *EncapsulatedAuthzSession) GetSessionTimeout() (timeout SessionTimeout, err error) {
+	return p.base.GetTimeout(p.ctx)
 }
 
 // SaveSessionActivity saves the activity of the user session.

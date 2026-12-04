@@ -533,8 +533,8 @@ func TestDefaultAuthzStrategy_SaveActivityShouldNotExtendTheSessionExpiry(t *tes
 
 	require.NoError(t, strategy.Save(portal, current))
 
-	assert.Equal(t, time.Minute, repository.expirations[primary])
-	assert.Equal(t, fixed.Now().Add(time.Minute).Unix(), current.Expires)
+	assert.Equal(t, time.Second*30, repository.expirations[primary])
+	assert.Equal(t, now.Add(time.Minute).Unix(), current.Expires)
 
 	fixed.Set(now.Add(time.Second * 120))
 
@@ -547,7 +547,7 @@ func TestDefaultAuthzStrategy_SaveActivityShouldNotExtendTheSessionExpiry(t *tes
 
 	require.NoError(t, strategy.Authz().SaveActivity(ctx, expired))
 
-	assert.Equal(t, time.Minute, repository.expirations[primary])
+	assert.Equal(t, time.Duration(0), repository.expirations[primary])
 }
 
 func newTestSavedContext(t *testing.T, strategy Strategy, username string) (ctx *testContext) {

@@ -54,7 +54,7 @@ func (a *DefaultAuthzStrategy) Get(ctx Context) (session *UserSession, err error
 		record Record
 	)
 
-	if sid, _, session, record, err = a.resolveRecord(ctx); err != nil {
+	if sid, _, session, record, err = a.resolveRecord(ctx, true); err != nil {
 		return nil, err
 	}
 
@@ -92,7 +92,7 @@ func (a *DefaultAuthzStrategy) SaveActivity(ctx Context, userSession *UserSessio
 		data     []byte
 	)
 
-	if sid, aid, stored, record, err = a.resolveRecord(ctx); err != nil {
+	if sid, aid, stored, record, err = a.resolveRecord(ctx, true); err != nil {
 		return err
 	}
 
@@ -110,12 +110,15 @@ func (a *DefaultAuthzStrategy) SaveActivity(ctx Context, userSession *UserSessio
 	}
 
 	stored.RefreshTTL = userSession.RefreshTTL
+	stored.LastActivity = p.clock.Now().Unix()
 
 	if data, err = p.codec.Seal(p.config.Domain, sid, *stored); err != nil {
 		return fmt.Errorf("error occurred encoding session: %w", err)
 	}
 
-	if err = p.repository.SaveData(ctx, p.issuer, sid, stored.PublicID, stored.Username, p.getRetention(*stored, expiration), record.GetSessionData(), data); err != nil {
+	retention := p.getRetention(*stored, expiration)
+
+	if err = p.repository.SaveData(ctx, p.issuer, sid, stored.PublicID, stored.Username, retention, record.GetSessionData(), data); err != nil {
 		return a.handleSaveFailure(ctx, err, "error occurred saving session activity")
 	}
 
@@ -182,12 +185,12 @@ func (a *DefaultAuthzStrategy) handleSaveFailure(ctx Context, err error, message
 }
 
 func (a *DefaultAuthzStrategy) resolve(ctx Context) (sid, aid string, session *UserSession, err error) {
-	sid, aid, session, _, err = a.resolveRecord(ctx)
+	sid, aid, session, _, err = a.resolveRecord(ctx, true)
 
 	return sid, aid, session, err
 }
 
-func (a *DefaultAuthzStrategy) resolveRecord(ctx Context) (sid, aid string, session *UserSession, record Record, err error) {
+func (a *DefaultAuthzStrategy) resolveRecord(ctx Context, enforce bool) (sid, aid string, session *UserSession, record Record, err error) {
 	p := a.base
 
 	value := p.getCookieID(ctx, p.authzName)
@@ -225,6 +228,23 @@ func (a *DefaultAuthzStrategy) resolveRecord(ctx Context) (sid, aid string, sess
 	}
 
 	if _, expected := p.getAuthzValue(sid); session.CookieDomain != p.config.Domain || !equalSignature(expected, aid) {
+		return "", aid, nil, nil, nil
+	}
+
+	if enforce && p.isAbsoluteExpired(*session, p.clock.Now()) {
+		logContext(ctx).WithFields(map[string]any{
+			"session_id":         session.PublicID,
+			"username":           session.Username,
+			"expires":            session.Expires,
+			"timeout":            p.getAbsolute(*session).String(),
+			"timeout_reason":     TimeoutReasonAbsolute,
+			"timeout_expires_at": time.Unix(session.Expires, 0).UTC().Format(time.RFC3339),
+		}).Debug("Session authz cookie resolved to a session which has exceeded the absolute timeout")
+
+		if err = p.destroyByID(ctx, sid, session); err != nil {
+			logContext(ctx).WithError(err).Warn("Error occurred destroying a session which exceeded the absolute timeout")
+		}
+
 		return "", aid, nil, nil, nil
 	}
 

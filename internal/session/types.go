@@ -102,6 +102,10 @@ type Strategy interface {
 	// a new authz cookie. The request is recorded as activity on the session when an inactivity timeout applies.
 	Get(ctx Context) (session *UserSession, err error)
 
+	// GetTimeout returns the explainable idle and absolute timeout decision for the session of the request without
+	// recording activity.
+	GetTimeout(ctx Context) (timeout SessionTimeout, err error)
+
 	// Save persists the session and issues the session cookie, the CSRF cookie, and for an authenticated session the
 	// authz cookie. The session is a pointer as the generated public identifier, CSRF secret, and expiry are written
 	// back to it, and the caller must retain the public identifier to avoid orphaning it on a later save. An anonymous
@@ -164,6 +168,10 @@ type AuthzStrategy interface {
 	// activity on the session. An error is returned only when the Repository fails.
 	Get(ctx Context) (session *UserSession, err error)
 
+	// GetTimeout returns the explainable idle and absolute timeout decision for the session the authz cookie of the
+	// request is linked to without recording activity.
+	GetTimeout(ctx Context) (timeout SessionTimeout, err error)
+
 	// SaveActivity persists the refresh time of the given session onto the stored session, discarding every other
 	// difference. It does nothing when the request has no stored session.
 	SaveActivity(ctx Context, userSession *UserSession) (err error)
@@ -179,6 +187,9 @@ type AuthzManager interface {
 
 	// GetSession returns the session the authz cookie of the bound request is linked to.
 	GetSession() (userSession UserSession, err error)
+
+	// GetSessionTimeout returns the explainable timeout decision for the session of the bound request.
+	GetSessionTimeout() (timeout SessionTimeout, err error)
 
 	// SaveSessionActivity persists the refresh time of the session of the bound request.
 	SaveSessionActivity(userSession *UserSession) (err error)

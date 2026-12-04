@@ -18,6 +18,10 @@ var ErrRepositoryGet = errors.New("error occurred getting session from backend")
 // regenerated or logged out completes afterwards.
 var ErrSessionSuperseded = errors.New("session has been superseded by another session identifier or destroyed")
 
+// ErrSessionTimeout is returned when a session which has exceeded either its idle or absolute timeout is saved or
+// regenerated. The timeout which applies can be inspected with GetTimeout.
+var ErrSessionTimeout = errors.New("session has exceeded its timeout")
+
 // ErrNotPermittedOnAuthzEndpointRequest is returned when the session of a request to an authorization endpoint is
 // saved, regenerated, or destroyed through the Strategy, as those endpoints only honor the authorization cookie.
 var ErrNotPermittedOnAuthzEndpointRequest = errors.New("the session cookie is not honored on authorization endpoints")

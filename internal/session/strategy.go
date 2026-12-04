@@ -212,8 +212,30 @@ func (p *DefaultStrategy) persist(ctx Context, id []byte, existing bool, session
 
 	sid := p.codec.Sign(id)
 
+	now := p.clock.Now()
+
 	expiration := p.getExpiration(*session)
-	session.Expires = p.getExpiresAt(expiration)
+
+	first := session.Expires <= 0
+
+	deadline := p.getAbsoluteDeadline(*session, now)
+	if deadline.IsZero() {
+		session.Expires = 0
+	} else {
+		session.Expires = deadline.Unix()
+	}
+
+	remaining, ok := p.getAbsolute(*session), true
+
+	if !first {
+		remaining, ok = p.getRemaining(*session)
+	}
+
+	if !ok {
+		return fmt.Errorf("error occurred saving session: session has exceeded the %s timeout: %w", TimeoutReasonAbsolute, ErrSessionTimeout)
+	}
+
+	retention := p.getRetention(*session, remaining)
 
 	if data, err = p.codec.Seal(p.config.Domain, sid, *session); err != nil {
 		return fmt.Errorf("error occurred encoding session: %w", err)
@@ -234,7 +256,7 @@ func (p *DefaultStrategy) persist(ctx Context, id []byte, existing bool, session
 		}
 	}
 
-	if err = p.repository.Save(ctx, p.issuer, sid, session.PublicID, session.Username, p.getRetention(*session, expiration), data); err != nil {
+	if err = p.repository.Save(ctx, p.issuer, sid, session.PublicID, session.Username, retention, data); err != nil {
 		if len(aid) != 0 && (!existing || errors.Is(err, ErrSessionSuperseded)) {
 			_ = p.deleteAuthzIndex(ctx, aid)
 		}
@@ -289,7 +311,7 @@ func (p *DefaultStrategy) Regenerate(ctx Context) (err error) {
 	expires := p.getCookieExpires(expiration)
 
 	if len(oldSID) != 0 {
-		if authz, err = p.move(ctx, oldSID, sid, expiration, session); err != nil {
+		if authz, err = p.move(ctx, oldSID, sid, session); err != nil {
 			return err
 		}
 	}
@@ -310,10 +332,31 @@ func (p *DefaultStrategy) Regenerate(ctx Context) (err error) {
 	return nil
 }
 
-func (p *DefaultStrategy) move(ctx Context, oldSID, sid string, expiration time.Duration, session *UserSession) (authz []byte, err error) {
+func (p *DefaultStrategy) move(ctx Context, oldSID, sid string, session *UserSession) (authz []byte, err error) {
 	var data []byte
 
-	session.Expires = p.getExpiresAt(expiration)
+	now := p.clock.Now()
+
+	first := session.Expires <= 0
+
+	deadline := p.getAbsoluteDeadline(*session, now)
+	if deadline.IsZero() {
+		session.Expires = 0
+	} else {
+		session.Expires = deadline.Unix()
+	}
+
+	remaining, ok := p.getAbsolute(*session), true
+
+	if !first {
+		remaining, ok = p.getRemaining(*session)
+	}
+
+	if !ok {
+		return nil, fmt.Errorf("error occurred moving session: session has exceeded the %s timeout: %w", TimeoutReasonAbsolute, ErrSessionTimeout)
+	}
+
+	retention := p.getRetention(*session, remaining)
 
 	if session.PublicID != "" {
 		if err = p.generateCSRFSecret(session); err != nil {
@@ -325,7 +368,7 @@ func (p *DefaultStrategy) move(ctx Context, oldSID, sid string, expiration time.
 		return nil, fmt.Errorf("error occurred encoding session: %w", err)
 	}
 
-	switch err = p.repository.ChangeID(ctx, p.issuer, oldSID, sid, session.PublicID, session.Username, p.getRetention(*session, expiration), data); {
+	switch err = p.repository.ChangeID(ctx, p.issuer, oldSID, sid, session.PublicID, session.Username, retention, data); {
 	case err == nil:
 		if !session.IsAnonymous() {
 			p.retireAuthzIndex(ctx, oldSID)
@@ -346,7 +389,7 @@ func (p *DefaultStrategy) move(ctx Context, oldSID, sid string, expiration time.
 
 	authz, aid := p.getAuthzValue(sid)
 
-	if p.saveAuthzIndex(ctx, aid, sid, expiration) != nil {
+	if p.saveAuthzIndex(ctx, aid, sid, p.getExpiration(*session)) != nil {
 		return nil, nil
 	}
 
@@ -445,12 +488,18 @@ func (p *DefaultStrategy) discard(ctx Context, session *UserSession) (err error)
 }
 
 func (p *DefaultStrategy) get(ctx Context, heal bool) (id string, session *UserSession, err error) {
+	id, session, _, err = p.load(ctx, heal, true)
+
+	return id, session, err
+}
+
+func (p *DefaultStrategy) load(ctx Context, heal, activity bool) (id string, session *UserSession, record Record, err error) {
 	cookie := p.getCookieID(ctx, p.name)
 
 	userSession := p.NewDefault()
 
 	if len(cookie) == 0 {
-		return "", &userSession, nil
+		return "", &userSession, nil, nil
 	}
 
 	id = p.codec.Sign(cookie)
@@ -460,13 +509,11 @@ func (p *DefaultStrategy) get(ctx Context, heal bool) (id string, session *UserS
 			p.heal(ctx, id, cached)
 		}
 
-		return id, cached, nil
+		return id, cached, nil, nil
 	}
 
-	var record Record
-
 	if record, err = p.repository.Get(ctx, p.issuer, id); err != nil {
-		return id, nil, fmt.Errorf("%w: %w", ErrRepositoryGet, err)
+		return id, nil, record, fmt.Errorf("%w: %w", ErrRepositoryGet, err)
 	}
 
 	if record == nil || len(record.GetSessionData()) == 0 {
@@ -478,36 +525,68 @@ func (p *DefaultStrategy) get(ctx Context, heal bool) (id string, session *UserS
 
 		p.setCached(ctx, p.cacheKey(), &userSession)
 
-		return id, &userSession, nil
+		return id, &userSession, record, nil
 	}
 
 	if record.GetSessionSignature() != id {
-		return id, nil, errors.New("error occurred getting session: signature does not match the session identifier")
+		return id, nil, record, errors.New("error occurred getting session: signature does not match the session identifier")
 	}
 
 	session = &UserSession{}
 
 	if err = p.codec.Open(p.config.Domain, record, session); err != nil {
-		return id, nil, fmt.Errorf("error occurred decoding session: %w", err)
+		return id, nil, record, fmt.Errorf("error occurred decoding session: %w", err)
 	}
 
 	if session.CookieDomain != p.config.Domain {
-		return id, nil, errors.New("error occurred getting session: domain does not match cookie domain")
+		return id, nil, record, errors.New("error occurred getting session: domain does not match cookie domain")
+	}
+
+	if p.isAbsoluteExpired(*session, p.clock.Now()) {
+		if !activity {
+			return id, session, record, nil
+		}
+
+		logContext(ctx).WithFields(map[string]any{
+			"session_id":         session.PublicID,
+			"username":           session.Username,
+			"expires":            session.Expires,
+			"timeout":            p.getAbsolute(*session).String(),
+			"timeout_reason":     TimeoutReasonAbsolute,
+			"timeout_expires_at": time.Unix(session.Expires, 0).UTC().Format(time.RFC3339),
+		}).Debug("Session cookie resolved to a session which has exceeded the absolute timeout")
+
+		if err = p.destroyByID(ctx, id, session); err != nil {
+			logContext(ctx).WithError(err).Warn("Error occurred destroying a session which exceeded the absolute timeout")
+		}
+
+		p.clearCookies(ctx)
+
+		userSession := p.NewDefault()
+
+		p.setCached(ctx, p.cacheKey(), &userSession)
+		p.setCached(ctx, p.cacheKeyAuthz(), nil)
+
+		return id, &userSession, record, nil
 	}
 
 	if p.config.AnchorRemoteIP != nil && !isAnchored(session, ctx.RemoteIP()) {
-		return p.replaceUnanchored(ctx, id, session)
+		replacedID, replaced, err := p.replaceUnanchored(ctx, id, session)
+
+		return replacedID, replaced, record, err
 	}
 
 	if heal {
 		p.heal(ctx, id, session)
 	}
 
-	p.touch(ctx, id, record, session)
+	if activity {
+		p.touch(ctx, id, record, session)
+	}
 
 	p.setCached(ctx, p.cacheKey(), session)
 
-	return id, session, nil
+	return id, session, record, nil
 }
 
 func (p *DefaultStrategy) heal(ctx Context, sid string, session *UserSession) {

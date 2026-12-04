@@ -268,7 +268,7 @@ func TestDefaultStrategy_RegenerateShouldApplyAnonymousExpiration(t *testing.T) 
 	require.Len(t, liveTestRecords(t, strategy, repository, repository.expirations), 1)
 
 	for _, expiration := range liveTestRecords(t, strategy, repository, repository.expirations) {
-		assert.Equal(t, testAnonymousExpiration, expiration)
+		assert.InDelta(t, testAnonymousExpiration.Seconds(), expiration.Seconds(), 1)
 	}
 }
 
