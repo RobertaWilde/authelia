@@ -16,6 +16,8 @@ import (
 	"github.com/authelia/authelia/v4/internal/regulation"
 	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/storage"
+	"github.com/authelia/authelia/v4/internal/totp"
+	"github.com/authelia/authelia/v4/internal/totp/drift"
 )
 
 // TimeBasedOneTimePasswordGET returns the users TOTP configuration.
@@ -126,7 +128,22 @@ func TimeBasedOneTimePasswordPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if valid, step, err = ctx.Providers.TOTP.Validate(ctx, bodyJSON.Token, config); err != nil {
+	var driftNotice *drift.Notice
+
+	if driftProvider, ok := ctx.Providers.TOTP.(totp.DriftAwareProvider); ok {
+		var result *totp.ValidationResult
+
+		if result, err = driftProvider.ValidateWithDrift(ctx, bodyJSON.Token, config); err != nil {
+			ctx.GetLogger().WithError(err).Errorf("Error occurred validating a TOTP authentication for user '%s': error occurred validating the user input", userSession.Username)
+
+			ctx.SetStatusCode(fasthttp.StatusForbidden)
+			ctx.SetJSONError(messageMFAValidationFailed)
+
+			return
+		}
+
+		valid, step, driftNotice = result.Valid, result.Step, result.Drift
+	} else if valid, step, err = ctx.Providers.TOTP.Validate(ctx, bodyJSON.Token, config); err != nil {
 		ctx.GetLogger().WithError(err).Errorf("Error occurred validating a TOTP authentication for user '%s': error occurred validating the user input", userSession.Username)
 
 		ctx.SetStatusCode(fasthttp.StatusForbidden)
@@ -136,6 +153,17 @@ func TimeBasedOneTimePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	if !valid {
+		if driftNotice != nil && driftNotice.Exceeded {
+			doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(regulation.BanTypeNone, userSession.Username, nil), regulation.AuthTypeTOTP, nil)
+
+			ctx.GetLogger().WithFields(driftLogFields(userSession.Username, driftNotice)).Warn("TOTP authentication rejected because the user device clock drift exceeds the configured compensation window; prompt the user to synchronize their device clock")
+
+			ctx.SetStatusCode(fasthttp.StatusForbidden)
+			ctx.SetJSONError(totpDriftErrorMessage(driftNotice))
+
+			return
+		}
+
 		ctx.GetLogger().WithError(fmt.Errorf("the user input wasn't valid")).Errorf("Error occurred validating a TOTP authentication for user '%s': error occurred validating the user input", userSession.Username)
 
 		doMarkAuthenticationAttempt(ctx, false, regulation.NewBan(regulation.BanTypeNone, userSession.Username, nil), regulation.AuthTypeTOTP, nil)
@@ -144,6 +172,10 @@ func TimeBasedOneTimePasswordPOST(ctx *middlewares.AutheliaCtx) {
 		ctx.SetJSONError(messageMFAValidationFailed)
 
 		return
+	}
+
+	if driftNotice != nil && driftNotice.Warning {
+		ctx.GetLogger().WithFields(driftLogFields(userSession.Username, driftNotice)).Warn("TOTP authentication accepted with compensated device clock drift; advise the user to synchronize their device clock")
 	}
 
 	if exists, err = ctx.Providers.StorageProvider.ExistsTOTPHistory(ctx, userSession.Username, step*uint64(config.Period)); err != nil {

@@ -185,6 +185,60 @@ Disables the policy which prevents reuse of a Time-based One-Time Password codes
 which prevents codes from being replayed. This should only affect codes which are used within the validity period more
 than once.
 
+### drift
+
+The drift section configures per-user device clock drift estimation and window compensation. When a user's phone clock
+is off by more than the [skew](#skew) window (for example a phone one minute slow with the default period of 30 seconds
+and skew of 1), the generated code falls outside every checked step and validation fails permanently.
+
+Authelia keeps a per-user drift table with one row per user containing the observed offset (device clock minus server
+clock, in seconds), the number of samples and a confidence class. Each successful validation derives an observation
+from the TOTP step that matched. Once enough consistent samples exist, validation shifts the comparison time by the
+estimated offset so the code is checked against the device's actual time window. Until then a bounded wide-window scan
+(up to [max_offset](#max_offset)) bootstraps the estimate, so a drifted device can log in on its first attempt while
+the table learns.
+
+Offsets that reach [warn_offset](#warn_offset) produce an explicit warning in the server logs and, when the code
+is accepted through compensation, the behavior is logged for operators. Offsets strictly beyond [max_offset](#max_offset)
+cannot be safely compensated; the login is rejected with the stable `totp_clock_drift` API error and an actionable
+message telling the user to synchronize their device clock.
+
+#### enabled
+
+{{< confkey type="boolean" default="true" required="no" >}}
+
+Enables per-user drift estimation and TOTP window compensation. Set to `false` to restore the legacy validation that
+only honors the configured [skew](#skew).
+
+#### min_samples
+
+{{< confkey type="integer" default="3" required="no" >}}
+
+The minimum number of offset observations required before the estimated offset is trusted and applied as a clock
+correction. Rows with fewer samples are still used by the bounded bootstrap scan.
+
+#### high_samples
+
+{{< confkey type="integer" default="10" required="no" >}}
+
+The number of consistent observations required to classify an estimate as high confidence. Estimates with at least
+[min_samples](#min_samples) consistent observations are already applied as corrections.
+
+#### warn_offset
+
+{{< confkey type="string,integer" syntax="duration" default="1 minute" required="no" >}}
+
+The absolute device-server offset at which an explicit clock synchronization warning is emitted. A positive offset
+means the device clock is fast; a negative offset means it is slow. The threshold is inclusive.
+
+#### max_offset
+
+{{< confkey type="string,integer" syntax="duration" default="5 minutes" required="no" >}}
+
+The half-width of the compensatable drift window and the radius of the bounded bootstrap scan. Offsets exactly at this
+value remain compensatable; offsets strictly beyond it produce the `totp_clock_drift` error. The value must be between
+15 seconds and 1 hour and must not be smaller than [warn_offset](#warn_offset).
+
 ### apps
 
 The store listings for the authenticator application suggested to users on the registration dialog. Each store is
@@ -256,6 +310,11 @@ Time-based One-Time Passwords being time-based.
 Authelia by default checks the system time against an [NTP server](../miscellaneous/ntp.md) on startup. This helps to
 prevent a time synchronization issue on the server being an issue. There is however no effective and reliable way to
 check the clients.
+
+The [drift](#drift) compensation feature mitigates client clock inaccuracy without weakening the normal TOTP window:
+the per-user offset is estimated from successful validations, applied as a correction once confidence is sufficient,
+and drift beyond the configured limit is reported explicitly so the affected user is guided to synchronize their
+device clock instead of seeing a generic invalid code error.
 
 ## Encryption
 

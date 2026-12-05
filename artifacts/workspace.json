@@ -1,0 +1,17 @@
+{
+  "root": "/home/dev/feedback/uid69537",
+  "B": "/home/dev/feedback/uid69537",
+  "sha": "22334865eb5e1fe27852c81fc12844deddb1a8d0",
+  "wslDistro": "Ubuntu-26.04",
+  "source": {
+    "owner": "authelia",
+    "repo": "authelia",
+    "sha": "22334865eb5e1fe27852c81fc12844deddb1a8d0"
+  },
+  "fork": {
+    "owner": "RobertaWilde",
+    "repo": "authelia",
+    "cloneUrl": "https://github.com/RobertaWilde/authelia.git"
+  },
+  "at": "2026-12-05T16:36:45.561Z"
+}

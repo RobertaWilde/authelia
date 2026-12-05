@@ -1925,6 +1925,31 @@
     "env": "AUTHELIA_TOTP_DISABLE_REUSE_SECURITY_POLICY"
   },
   {
+    "path": "totp.drift.enabled",
+    "secret": false,
+    "env": "AUTHELIA_TOTP_DRIFT_ENABLED"
+  },
+  {
+    "path": "totp.drift.high_samples",
+    "secret": false,
+    "env": "AUTHELIA_TOTP_DRIFT_HIGH_SAMPLES"
+  },
+  {
+    "path": "totp.drift.max_offset",
+    "secret": false,
+    "env": "AUTHELIA_TOTP_DRIFT_MAX_OFFSET"
+  },
+  {
+    "path": "totp.drift.min_samples",
+    "secret": false,
+    "env": "AUTHELIA_TOTP_DRIFT_MIN_SAMPLES"
+  },
+  {
+    "path": "totp.drift.warn_offset",
+    "secret": false,
+    "env": "AUTHELIA_TOTP_DRIFT_WARN_OFFSET"
+  },
+  {
     "path": "totp.issuer",
     "secret": false,
     "env": "AUTHELIA_TOTP_ISSUER"

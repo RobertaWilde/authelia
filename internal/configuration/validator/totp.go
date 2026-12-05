@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/utils"
@@ -37,7 +38,52 @@ func ValidateTOTP(config *schema.Configuration, validator *schema.StructValidato
 		validator.Push(fmt.Errorf(errFmtTOTPInvalidSecretSize, schema.TOTPSecretSizeMinimum, config.TOTP.SecretSize))
 	}
 
+	validateTOTPDrift(config, validator)
+
 	validateTOTPApps(config, validator)
+}
+
+// validateTOTPDrift validates and defaults the per-user clock drift
+// estimation and compensation configuration.
+func validateTOTPDrift(config *schema.Configuration, validator *schema.StructValidator) {
+	drift := &config.TOTP.Drift
+
+	if drift.Enabled == nil {
+		enabled := schema.DefaultTOTPDrift.Enabled != nil && *schema.DefaultTOTPDrift.Enabled
+		drift.Enabled = &enabled
+	}
+
+	if drift.MinSamples == 0 {
+		drift.MinSamples = schema.DefaultTOTPDrift.MinSamples
+	}
+
+	if drift.HighSamples == 0 {
+		drift.HighSamples = schema.DefaultTOTPDrift.HighSamples
+	}
+
+	if drift.WarnOffset == 0 {
+		drift.WarnOffset = schema.DefaultTOTPDrift.WarnOffset
+	}
+
+	if drift.MaxOffset == 0 {
+		drift.MaxOffset = schema.DefaultTOTPDrift.MaxOffset
+	}
+
+	if drift.MinSamples < 1 {
+		validator.Push(fmt.Errorf(errFmtTOTPDriftInvalidMinSamples, drift.MinSamples))
+	}
+
+	if drift.HighSamples <= drift.MinSamples {
+		validator.Push(fmt.Errorf(errFmtTOTPDriftInvalidHighSamples, drift.HighSamples, drift.MinSamples))
+	}
+
+	if drift.MaxOffset < 15*time.Second || drift.MaxOffset > time.Hour {
+		validator.Push(fmt.Errorf(errFmtTOTPDriftInvalidMaxOffset, drift.MaxOffset))
+	}
+
+	if drift.WarnOffset > drift.MaxOffset {
+		validator.Push(fmt.Errorf(errFmtTOTPDriftWarnExceedsMax, drift.WarnOffset, drift.MaxOffset))
+	}
 }
 
 func validateTOTPApps(config *schema.Configuration, validator *schema.StructValidator) {

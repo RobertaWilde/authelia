@@ -256,6 +256,37 @@
   ## See: https://www.authelia.com/c/totp#input-validation to read
   ## the documentation.
 
+  ## Per-user device clock drift estimation and window compensation.
+  ## Authelia estimates the offset between each user's device clock and the
+  ## server from the step that matched a successful TOTP validation, keeps a
+  ## user drift table (user, observed offset, sample count and confidence), and
+  ## corrects the validation time by the trusted offset. This fixes devices
+  ## whose clock is off by more than the configured skew (for example a phone
+  ## one minute slow with the default 30 second period and skew of 1). Offsets
+  ## beyond max_offset are rejected with an explicit clock synchronization
+  ## prompt. Set enabled: false to disable compensation and use the legacy
+  ## skew window only.
+  # drift:
+    ## Enable per-user drift estimation and TOTP window compensation.
+    # enabled: true
+
+    ## The minimum number of offset observations required before the estimate
+    ## is trusted and applied as a clock correction.
+    # min_samples: 3
+
+    ## The number of consistent observations required to classify an estimate
+    ## as high confidence.
+    # high_samples: 10
+
+    ## The absolute device-server offset at which an explicit clock sync
+    ## warning is emitted. Accepts a duration string or seconds as an integer.
+    # warn_offset: '1 minute'
+
+    ## The maximum compensatable absolute offset; it also bounds the initial
+    ## wide-window scan used to bootstrap a new user's estimate. Offsets
+    ## strictly beyond this value produce the totp_clock_drift error.
+    # max_offset: '5 minutes'
+
   ## The size of the generated shared secrets. Default is 32 and is sufficient in most use cases, minimum is 20.
   # secret_size: 32
 

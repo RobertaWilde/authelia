@@ -26,6 +26,7 @@ var (
 	ErrorMessageTOTPRegisterSessionDeleteFailed = ErrorMessage{Code: "totp_register_session_delete_failed", Message: "Unable to delete one-time password registration session."}
 	ErrorMessageTOTPDeleteFailed                = ErrorMessage{Code: "totp_delete_failed", Message: "Unable to delete one-time password."}
 	ErrorMessageTOTPConfigurationNotFound       = ErrorMessage{Code: "totp_configuration_not_found", Message: "Could not find TOTP Configuration for user."}
+	ErrorMessageTOTPClockDrift                  = ErrorMessage{Code: "totp_clock_drift", Message: "Your device clock appears to be out of sync with the server. Please synchronize the date and time on your device and try again."}
 	ErrorMessageWebAuthnRegisterFailed          = ErrorMessage{Code: "webauthn_register_failed", Message: "Unable to register your security key."}
 	ErrorMessageWebAuthnDuplicateName           = ErrorMessage{Code: "webauthn_duplicate_name", Message: "Another one of your security keys is already registered with that display name."}
 	ErrorMessageIdentityTokenExpired            = ErrorMessage{Code: "identity_token_expired", Message: "The identity verification token has expired"}
@@ -55,6 +56,7 @@ var ErrorMessages = []ErrorMessage{
 	ErrorMessageTOTPRegisterSessionDeleteFailed,
 	ErrorMessageTOTPDeleteFailed,
 	ErrorMessageTOTPConfigurationNotFound,
+	ErrorMessageTOTPClockDrift,
 	ErrorMessageWebAuthnRegisterFailed,
 	ErrorMessageWebAuthnDuplicateName,
 	ErrorMessageIdentityTokenExpired,

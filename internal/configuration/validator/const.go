@@ -200,6 +200,10 @@ const (
 	errFmtTOTPInvalidDigits           = "totp: option 'digits' must be 6 or 8 but it's configured as '%d'"
 	errFmtTOTPInvalidAllowedDigit     = "totp: option 'allowed_digits' must only have the values 6 or 8 but one of the values is '%d'"
 	errFmtTOTPInvalidSecretSize       = "totp: option 'secret_size' must be %d or higher but it's configured as '%d'" //nolint:gosec
+	errFmtTOTPDriftInvalidMinSamples  = "totp: drift: option 'min_samples' must be 1 or more but it's configured as '%d'"
+	errFmtTOTPDriftInvalidHighSamples = "totp: drift: option 'high_samples' must be greater than 'min_samples' but it's configured as '%d' with 'min_samples' '%d'"
+	errFmtTOTPDriftInvalidMaxOffset   = "totp: drift: option 'max_offset' must be between 15 seconds and 1 hour but it's configured as '%s'"
+	errFmtTOTPDriftWarnExceedsMax     = "totp: drift: option 'warn_offset' '%s' must not be greater than 'max_offset' '%s'"
 	errFmtTOTPAppsInvalidScheme       = "totp: apps: %s: option 'url' is configured to '%s' which has the scheme '%s' but the scheme must be 'https'"
 	errFmtTOTPAppsMissingHost         = "totp: apps: %s: option 'url' is configured to '%s' which does not have a host but it must be an absolute URL with a host"
 )

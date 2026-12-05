@@ -6,6 +6,7 @@ package schema
 
 import (
 	"net/url"
+	"time"
 )
 
 // TOTP represents the configuration related to TOTP options.
@@ -24,7 +25,29 @@ type TOTP struct {
 
 	DisableReuseSecurityPolicy bool `koanf:"disable_reuse_security_policy" yaml:"disable_reuse_security_policy" toml:"disable_reuse_security_policy" json:"disable_reuse_security_policy" jsonschema:"title=Disable Reuse Security Policy,default=false" jsonschema_description:"Disables the security policy that prevents reuse of a TOTP code."`
 
+	Drift TOTPDrift `koanf:"drift" yaml:"drift,omitempty" toml:"drift,omitempty" json:"drift,omitempty" jsonschema:"title=Clock Drift Compensation" jsonschema_description:"Per-user device clock drift estimation and TOTP window compensation."`
+
 	Apps TOTPApps `koanf:"apps" yaml:"apps,omitempty" toml:"apps,omitempty" json:"apps,omitempty" jsonschema:"title=Apps" jsonschema_description:"The authenticator applications suggested to users when they register a TOTP credential."`
+}
+
+// TOTPDrift represents the per-user clock drift estimation and window
+// compensation configuration for TOTP validation.
+type TOTPDrift struct {
+	// Enabled controls whether drift estimation and compensation is active.
+	Enabled *bool `koanf:"enabled" yaml:"enabled,omitempty" toml:"enabled,omitempty" json:"enabled,omitempty" jsonschema:"default=true,title=Enabled" jsonschema_description:"Enables per-user clock drift estimation and compensation of the TOTP validation window."`
+
+	// MinSamples is the number of successful observations required before the
+	// estimated offset is applied as a clock correction.
+	MinSamples int `koanf:"min_samples" yaml:"min_samples" toml:"min_samples" json:"min_samples" jsonschema:"default=3,minimum=1,title=Minimum Samples" jsonschema_description:"The minimum number of offset observations required before the estimated offset is trusted for compensation."`
+
+	// HighSamples is the sample count at which an estimate is classified high confidence.
+	HighSamples int `koanf:"high_samples" yaml:"high_samples" toml:"high_samples" json:"high_samples" jsonschema:"default=10,minimum=2,title=High Sample Count" jsonschema_description:"The number of consistent observations required to classify a drift estimate as high confidence."`
+
+	// WarnOffset is the absolute offset at which an explicit clock sync warning is emitted.
+	WarnOffset time.Duration `koanf:"warn_offset" yaml:"warn_offset,omitempty" toml:"warn_offset,omitempty" json:"warn_offset,omitempty" jsonschema:"default=1 minute,title=Warning Offset" jsonschema_description:"The absolute device-server clock offset at which users and operators are explicitly warned to synchronize the device clock."`
+
+	// MaxOffset is the half-width of the compensatable drift window and the bounded bootstrap scan range.
+	MaxOffset time.Duration `koanf:"max_offset" yaml:"max_offset,omitempty" toml:"max_offset,omitempty" json:"max_offset,omitempty" jsonschema:"default=5 minutes,minimum=15 seconds,maximum=1 hour,title=Maximum Offset" jsonschema_description:"The maximum compensatable absolute clock offset; offsets beyond this limit produce an explicit clock drift error."`
 }
 
 // TOTPApps represents the store links suggested to users registering a TOTP credential.
@@ -40,6 +63,17 @@ type TOTPAppsStore struct {
 }
 
 var defaultTOTPSkew = 1
+
+var defaultTOTPDriftEnabled = true
+
+// DefaultTOTPDrift represents the default clock drift compensation configuration.
+var DefaultTOTPDrift = TOTPDrift{
+	Enabled:     &defaultTOTPDriftEnabled,
+	MinSamples:  3,
+	HighSamples: 10,
+	WarnOffset:  time.Minute,
+	MaxOffset:   5 * time.Minute,
+}
 
 // DefaultTOTPApps represents the authenticator application suggested to users when none is configured.
 var DefaultTOTPApps = TOTPApps{
@@ -58,5 +92,6 @@ var DefaultTOTPConfiguration = TOTP{
 	AllowedAlgorithms: []string{TOTPAlgorithmSHA1},
 	AllowedDigits:     []int{6},
 	AllowedPeriods:    []int{30},
+	Drift:             DefaultTOTPDrift,
 	Apps:              DefaultTOTPApps,
 }

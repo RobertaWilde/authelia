@@ -7,12 +7,14 @@ package totp
 import (
 	"encoding/base32"
 	"fmt"
+	"time"
 
 	"github.com/authelia/otp"
 	"github.com/authelia/otp/totp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/totp/drift"
 )
 
 // NewTimeBasedProvider creates a new totp.TimeBased which implements the totp.Provider.
@@ -32,7 +34,42 @@ func NewTimeBasedProvider(config schema.TOTP) (provider *TimeBased) {
 		provider.skew = 1
 	}
 
+	provider.configureDrift(config.Drift)
+
 	return provider
+}
+
+// configureDrift attaches the per-user clock drift estimator used by the
+// drift-aware validation path. Drift compensation is enabled by default; an
+// explicit enabled=false disables it and restores the legacy validation
+// behavior exactly.
+func (p *TimeBased) configureDrift(config schema.TOTPDrift) {
+	if config.Enabled != nil && !*config.Enabled {
+		p.drift = nil
+
+		return
+	}
+
+	p.drift = drift.NewEstimator(drift.Config{
+		MinSamples:  config.MinSamples,
+		HighSamples: config.HighSamples,
+		WarnOffset:  config.WarnOffset,
+		MaxOffset:   config.MaxOffset,
+	})
+}
+
+// WithDriftEstimator overrides the drift estimator of the provider and
+// returns the provider for fluent test and wiring setup.
+func (p *TimeBased) WithDriftEstimator(estimator *drift.Estimator) *TimeBased {
+	p.drift = estimator
+
+	return p
+}
+
+// DriftEstimator returns the attached drift estimator, or nil when drift
+// compensation is disabled.
+func (p TimeBased) DriftEstimator() *drift.Estimator {
+	return p.drift
 }
 
 // NewTOTPOptionsFromSchema returns the *model.TOTPOptions for the given TOTP configuration.
@@ -57,6 +94,8 @@ type TimeBased struct {
 	period    uint
 	skew      uint
 	size      uint
+
+	drift *drift.Estimator
 }
 
 // GenerateCustom generates a TOTP with custom options.
@@ -110,14 +149,29 @@ func (p TimeBased) Generate(ctx Context, username string) (config *model.TOTPCon
 
 // Validate the token against the given configuration.
 func (p TimeBased) Validate(ctx Context, token string, config *model.TOTPConfiguration) (valid bool, step uint64, err error) {
+	if p.drift == nil {
+		return p.validateAt(ctx, token, config, ctx.GetClock().Now().UTC(), p.skew)
+	}
+
+	result, err := p.ValidateWithDrift(ctx, token, config)
+	if err != nil {
+		return false, 0, err
+	}
+
+	return result.Valid, result.Step, nil
+}
+
+// validateAt runs the upstream TOTP check at the given time with the supplied
+// step skew and returns the matched absolute step.
+func (p TimeBased) validateAt(ctx Context, token string, config *model.TOTPConfiguration, at time.Time, skew uint) (valid bool, step uint64, err error) {
 	opts := totp.ValidateOpts{
 		Period:    config.Period,
-		Skew:      p.skew,
+		Skew:      skew,
 		Digits:    otp.Digits(config.Digits),
 		Algorithm: otpStringToAlgo(config.Algorithm),
 	}
 
-	return totp.ValidateCustomStep(token, string(config.Secret), ctx.GetClock().Now().UTC(), opts)
+	return totp.ValidateCustomStep(token, string(config.Secret), at, opts)
 }
 
 // Options returns the configured options for this provider.
