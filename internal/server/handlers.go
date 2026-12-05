@@ -25,6 +25,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/handlers"
 	"github.com/authelia/authelia/v4/internal/logging"
+	"github.com/authelia/authelia/v4/internal/loginsec"
 	"github.com/authelia/authelia/v4/internal/metrics"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -272,7 +273,18 @@ func handlerRouter(config *schema.Configuration, providers middlewares.Providers
 
 	delayerPassword := middlewares.NewTimingAttackDelay(10, time.Second).SetRecord(true)
 
-	r.POST("/api/firstfactor", middlewareAPI(middlewares.RequireCSRFToken(handlers.FirstFactorPasswordPOST(delayerPassword))))
+	// Login response normalization: the route table maps /api/firstfactor to one
+	// canonical failure template and one deterministic delay target. The guard
+	// writes identical bytes for every outcome and detects enumeration sweeps.
+	loginTable := loginsec.DefaultRouteTable()
+	loginGuard := loginsec.NewGuard(
+		loginsec.WithRouteTable(loginTable),
+		loginsec.WithDetector(loginsec.NewDetector(loginsec.DefaultDetectorConfig())),
+		loginsec.WithEventSink(newLoginEnumerationSink(providers.Metrics)),
+	)
+	loginRouteDelayer := handlers.NewLoginRouteDelayer(loginTable)
+
+	r.POST("/api/firstfactor", middlewareAPI(middlewares.RequireCSRFToken(handlers.FirstFactorPasswordPOSTWithLoginSecurity(loginRouteDelayer, loginGuard))))
 	r.POST("/api/firstfactor/reauthenticate", middleware1FA(handlers.FirstFactorReauthenticatePOST(delayerPassword)))
 	r.POST("/api/logout", middlewareAPI(middlewares.RequireCSRFToken(handlers.LogoutPOST)))
 
