@@ -48,6 +48,7 @@ type AutheliaCtx struct {
 // Providers contain all provider provided to Authelia.
 type Providers struct {
 	Authorizer            *authorization.Authorizer
+	PolicyRefresher       *authorization.PolicyRefresher
 	Cache                 cache.Provider
 	Session               session.Provider
 	SessionRepository     session.Repository

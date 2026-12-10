@@ -102,6 +102,12 @@ func (p *Providers) healthCheckProvider(name string) (provider model.StartupChec
 		}
 
 		return p.WebAuthnMetaData, nil
+	case schema.ProviderNameAuthorization:
+		if p.PolicyRefresher == nil {
+			return nil, ErrHealthCheckProviderNotConfigured
+		}
+
+		return p.PolicyRefresher, nil
 	default:
 		return nil, ErrHealthCheckProviderUnknown
 	}

@@ -23,6 +23,7 @@ const (
 	ProviderNameExpressions      = "expressions"
 	ProviderNameDuo              = "duo"
 	ProviderNameWebAuthnMetaData = "webauthn-metadata"
+	ProviderNameAuthorization    = "authorization"
 )
 
 const (
@@ -45,6 +46,7 @@ const DefinitionURIParserDefault = "default"
 var ProviderNames = []string{
 	ProviderNameStorage, ProviderNameCache, ProviderNameUser, ProviderNameNotification,
 	ProviderNameNTP, ProviderNameExpressions, ProviderNameDuo, ProviderNameWebAuthnMetaData,
+	ProviderNameAuthorization,
 }
 
 const (

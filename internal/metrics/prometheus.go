@@ -42,6 +42,10 @@ type Prometheus struct {
 	recoveryCodesUsers         *prometheus.Desc
 	recoveryCodesUsersLow      *prometheus.Desc
 	recoveryCodesUsersDepleted *prometheus.Desc
+
+	policyRefreshCounter  *prometheus.CounterVec
+	policyRefreshDuration *prometheus.HistogramVec
+	policyRefreshStale    *prometheus.GaugeVec
 }
 
 // GetRegisterer returns the prometheus.Registerer.
@@ -252,6 +256,8 @@ func (r *Prometheus) register() (err error) {
 		"The number of users that have used or revoked all of their recovery codes (zero unused, at least one consumed or revoked).",
 		nil, nil,
 	)
+
+	r.RegisterPolicyRefreshMetrics()
 
 	return nil
 }

@@ -55,6 +55,7 @@ func GetProvisioners() []Provisioner {
 	return []Provisioner{
 		ProvisionServer,
 		ProvisionServerMetrics,
+		ProvisionPolicyRefresher,
 		ProvisionUsersFileWatcher,
 		ProvisionConfigFileWatcher,
 		ProvisionLoggingSignal,
